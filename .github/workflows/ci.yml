@@ -60,7 +60,7 @@ jobs:
       - name: Create clean test database
         run: createdb --host localhost --username huntme huntme_test
         env:
-    PGPASSWORD: huntme_dev_pw
+          PGPASSWORD: huntme_dev_pw
       - name: Lint (syntax errors and undefined names)
         run: ruff check --select E9,F63,F7,F82 .
       - name: Tests (builds the schema from the real Alembic migrations)
