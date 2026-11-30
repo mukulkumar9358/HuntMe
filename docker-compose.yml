@@ -42,6 +42,14 @@ services:
       APP_DEBUG: ${APP_DEBUG:-false}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       BACKEND_URL: ${BACKEND_URL:-http://localhost:8000}
+      MAP_PROVIDER: ${MAP_PROVIDER:-openfreemap}
+      MAP_API_KEY: ${MAP_API_KEY:-}
+      MAP_STYLE_URL: ${MAP_STYLE_URL:-}
+      GEOCODER_BASE_URL: ${GEOCODER_BASE_URL:-https://nominatim.openstreetmap.org}
+      GEOCODER_API_KEY: ${GEOCODER_API_KEY:-}
+      GEOCODER_CONTACT: ${GEOCODER_CONTACT:-}
+      GEOCODER_CACHE_SECONDS: ${GEOCODER_CACHE_SECONDS:-86400}
+      GPS_ACCURACY_THRESHOLD_M: ${GPS_ACCURACY_THRESHOLD_M:-30}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-huntme}:${POSTGRES_PASSWORD}@huntme-db:5432/${POSTGRES_DB:-huntme}
       REDIS_URL: redis://huntme-redis:6379/0
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (32+ random characters)}

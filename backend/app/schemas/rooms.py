@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core import game_rules as rules
+from app.schemas.arena import ArenaSummaryOut
 
 Permission = Literal["UNKNOWN", "GRANTED", "DENIED"]
 
@@ -98,6 +99,7 @@ class RoomDetail(BaseModel):
     me: uuid.UUID  # the viewer's member id
     start_blockers: list[BlockerOut]
     teams_unbalanced: bool
+    arena: ArenaSummaryOut | None = None
 
 
 class RoomCreated(BaseModel):
@@ -109,3 +111,7 @@ class RoomCreated(BaseModel):
 class InviteOut(BaseModel):
     invite_token: str
     invite_expires_at: datetime
+
+class SocketTicketOut(BaseModel):
+    ticket: str
+    expires_in: int

@@ -39,7 +39,7 @@ def test_production_requires_https_and_real_secret():
         make_settings(app_env="production", frontend_url="https://example.com",
                       jwt_secret="change-me" * 5, app_debug=False)
     ok = make_settings(app_env="production", frontend_url="https://example.com",
-                       jwt_secret="k9Qv3xT7mZp2LwR8nB5cYd1HfS6aGjE4uXo0")
+                       jwt_secret="k9Qv3xT7mZp2LwR8nB5cYd1HfS6aGjE4uXo0", geocoder_contact="ops@example.com")
     assert ok.cookie_secure is True
 
 
@@ -50,3 +50,21 @@ def test_missing_required_env_fails_fast(monkeypatch):
     monkeypatch.delenv("JWT_SECRET", raising=False)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+PROD = dict(app_env="production", frontend_url="https://example.com", jwt_secret="k9Qv3xT7mZp2LwR8nB5cYd1HfS6aGjE4uXo0")
+
+
+def test_production_requires_contact_for_public_nominatim():
+    with pytest.raises(ValidationError):
+        make_settings(**PROD)  # public Nominatim, no contact in the User-Agent
+    assert make_settings(**PROD, geocoder_base_url="https://geo.internal.example").geocoder_base_url  # self-hosted: fine
+
+
+def test_production_map_provider_requirements():
+    base = dict(PROD, geocoder_contact="ops@example.com")
+    with pytest.raises(ValidationError):
+        make_settings(**base, map_provider="maptiler")  # needs a key
+    with pytest.raises(ValidationError):
+        make_settings(**base, map_provider="custom")  # needs a style URL
+    assert make_settings(**base, map_provider="maptiler", map_api_key="k").map_provider == "maptiler"
