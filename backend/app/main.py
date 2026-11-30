@@ -2,6 +2,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -28,10 +29,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
         app.state.redis = create_redis(settings)
+        app.state.http = httpx.AsyncClient(timeout=5.0, follow_redirects=False)
         logger.info("startup", extra={"env": settings.app_env})
         try:
             yield
         finally:
+            await app.state.http.aclose()
             await app.state.redis.aclose()
             await engine.dispose()
 

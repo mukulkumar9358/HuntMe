@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { secondaryButton } from "@/components/common/buttons";
+import { ArenaCard } from "@/components/lobby/ArenaCard";
 import { LobbyHeader } from "@/components/lobby/LobbyHeader";
 import { MyControls } from "@/components/lobby/MyControls";
 import { PlayerRow } from "@/components/lobby/PlayerRow";
@@ -87,6 +88,7 @@ export function LobbyView({ roomId }: { roomId: string }) {
 
         <div className="space-y-6">
           {me && <MyControls roomId={room.id} me={me} />}
+          <ArenaCard room={room} viewerIsHost={viewerIsHost} />
           <StartPanel room={room} viewerIsHost={viewerIsHost} />
           <div>
             <button type="button" className={`${secondaryButton} w-full`} onClick={onLeave} disabled={leave.isPending}>

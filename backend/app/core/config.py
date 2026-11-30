@@ -14,25 +14,24 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _PLACEHOLDER_MARKERS = ("change-me", "changeme", "replace-me", "replace_me", "your-secret", "dev-only", "example")
 
-
 def normalize_database_url(url: str) -> str:
-    """Accept a provider-style Postgres URL (e.g. Neon's) and make it usable with SQLAlchemy + asyncpg.
-
-    * ``postgres://`` / ``postgresql://`` -> ``postgresql+asyncpg://``
-    * ``sslmode=<mode>`` (libpq) -> ``ssl=<mode>`` (asyncpg)
-    * ``channel_binding`` is a libpq-only option asyncpg rejects, so it is dropped.
-    URLs already in ``postgresql+asyncpg://`` form pass through unchanged (local Docker).
-    """
+    """Convert provider PostgreSQL URLs into asyncpg-compatible URLs."""
     parts = urlsplit(url)
     scheme = parts.scheme
+
     if scheme in {"postgres", "postgresql"}:
         scheme = "postgresql+asyncpg"
+
     query = []
     for key, value in parse_qsl(parts.query, keep_blank_values=True):
         if key == "channel_binding":
             continue
         query.append(("ssl" if key == "sslmode" else key, value))
-    return urlunsplit((scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+    return urlunsplit(
+        (scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
+    )
+
 
 
 class Settings(BaseSettings):
@@ -45,9 +44,10 @@ class Settings(BaseSettings):
 
     database_url: str
     redis_url: str
-    # Connection pool. Keep small on managed free-tier databases (Neon Free has a low connection ceiling).
-    db_pool_size: int = Field(default=10, ge=1, le=50)
-    db_max_overflow: int = Field(default=10, ge=0, le=50)
+
+    # Managed database connection pool
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=2, ge=0, le=50)
     db_pool_recycle_seconds: int = Field(default=300, ge=30)
 
     jwt_secret: str = Field(min_length=32)
@@ -71,9 +71,19 @@ class Settings(BaseSettings):
     ws_ticket_ttl_seconds: int = Field(default=30, ge=5, le=120)
     ws_ticket_rate_limit_attempts: int = Field(default=30, ge=1)
 
-    # Map provider (used from Stage 3)
-    map_provider: str = "maplibre"
+    # Map tiles. "openfreemap" needs no key; "maptiler" needs MAP_API_KEY; "custom" uses MAP_STYLE_URL.
+    map_provider: Literal["openfreemap", "maptiler", "custom"] = "openfreemap"
     map_api_key: str = ""
+    map_style_url: str = ""
+
+    # Place search (Nominatim-compatible endpoint). The public OSMF instance allows 1 request/second for the
+    # whole app, requires an identifying User-Agent and caching, and forbids search-as-you-type.
+    geocoder_base_url: str = "https://nominatim.openstreetmap.org"
+    geocoder_api_key: str = ""
+    geocoder_contact: str = ""  # email or URL put in the User-Agent so OSMF can reach you
+    geocoder_cache_seconds: int = Field(default=86400, ge=0)
+    geocode_user_rate_limit_attempts: int = Field(default=10, ge=1)
+    gps_accuracy_threshold_m: int = Field(default=30, ge=5, le=200)
 
     # Object storage (used from Stage 6)
     aws_region: str = ""
@@ -117,6 +127,12 @@ class Settings(BaseSettings):
                 raise ValueError("FRONTEND_URL must use https in staging/production")
             if self.app_debug:
                 raise ValueError("APP_DEBUG must be false in staging/production")
+            if self.map_provider == "maptiler" and not self.map_api_key:
+                raise ValueError("MAP_API_KEY is required for the maptiler provider")
+            if self.map_provider == "custom" and not self.map_style_url:
+                raise ValueError("MAP_STYLE_URL is required for the custom provider")
+            if "nominatim.openstreetmap.org" in self.geocoder_base_url and not self.geocoder_contact:
+                raise ValueError("GEOCODER_CONTACT (email or URL) is required to use the public Nominatim service")
         return self
 
 

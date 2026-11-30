@@ -17,7 +17,9 @@ from app.core.game_rules import TEAM_DEFS
 from app.core.security import generate_opaque_token, hash_token
 from app.models.room import GameRoom, RoomMember, Team
 from app.models.user import User
+from app.repositories.arena_repository import ArenaRepository
 from app.repositories.room_repository import RoomRepository
+from app.schemas.arena import ArenaSummaryOut
 from app.schemas.rooms import (
     BlockerOut, MemberOut, MemberUpdate, RoomCreate, RoomDetail, TeamOut,
 )
@@ -40,6 +42,7 @@ class RoomSnapshot:
     room: GameRoom
     teams: list[Team]
     members: list[tuple[RoomMember, User]]
+    arena: dict | None = None
 
 
 class RoomService:
@@ -205,7 +208,10 @@ class RoomService:
         room = await self.repo.get_room(room_id)
         if room is None or await self.repo.active_member_by_user(room_id, viewer.id) is None:
             raise room_not_found()
-        return RoomSnapshot(room, await self.repo.teams(room_id), await self.repo.active_members(room_id))
+        return RoomSnapshot(
+            room, await self.repo.teams(room_id), await self.repo.active_members(room_id),
+            await ArenaRepository(self.session).summary(room_id),
+        )
 
     @staticmethod
     def build_detail(snap: RoomSnapshot, viewer: User, online: set[uuid.UUID]) -> RoomDetail:
@@ -224,7 +230,7 @@ class RoomService:
             members=[MemberView(m.user_id, m.team_id, m.is_ready, m.safety_acknowledged_at is not None) for m, _ in snap.members],
             teams=[TeamView(t.id, t.name) for t in snap.teams],
             host_user_id=room.host_user_id,
-            has_arena=False,  # arenas arrive in Stage 3; until then a match can't start
+            has_arena=snap.arena is not None,
         )
         sizes = [sum(1 for m, _ in snap.members if m.team_id == t.id) for t in snap.teams]
         me = next(m.id for m, u in snap.members if u.id == viewer.id)
@@ -239,4 +245,5 @@ class RoomService:
             members=members_out, me=me,
             start_blockers=[BlockerOut(code=b.code, detail=b.detail) for b in blockers],
             teams_unbalanced=teams_unbalanced(sizes),
+            arena=ArenaSummaryOut(**snap.arena) if snap.arena else None,
         )

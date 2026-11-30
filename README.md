@@ -2,7 +2,7 @@
 
 **Hide. Hunt. Prove it.** A real-world, location-based multiplayer hide-and-seek game (mobile-first PWA).
 
-Status: **Stage 2 (rooms and teams) complete.** Maps/arena, the game engine, radar, discovery and the rest follow the staged roadmap.
+Status: **Stage 3 (map and arena) complete.** The game engine, radar, discovery and the rest follow the staged roadmap.
 
 | Layer | Tech |
 |---|---|
@@ -20,7 +20,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 docker compose up --build
 ```
 
-Open http://localhost:3000. The API is on http://localhost:8000 (docs at `/docs` outside production).
+Open http://localhost:2005. The API is on http://localhost:8000 (docs at `/docs` outside production).
 Postgres and Redis are **not** published to the host. Use `docker compose exec huntme-db psql -U huntme`.
 
 ## Local development (no Docker)
@@ -72,6 +72,26 @@ It also carries presence heartbeats (`ping`/`pong`, 40 s TTL in Redis). Leaving 
 The browser connects to the API directly (Next.js rewrites can't proxy WebSockets reliably): set `NEXT_PUBLIC_WS_URL` at build time
 (`ws://localhost:8000` locally; `wss://api.example.com` in production, with `COOKIE_DOMAIN` set so the auth cookie reaches that host).
 
+## Map and arena (Stage 3)
+
+The host outlines a real place on a map (`/create-room/arena?roomId=…`, reached right after creating a room, or from the lobby).
+Everyone in the room can view it read-only.
+
+- **Providers.** Tiles: [OpenFreeMap](https://openfreemap.org) by default (no key, no request limits, commercial use allowed, donation-funded with no SLA).
+  Place search: Nominatim through a **backend proxy** (`GET /api/v1/geocode`) that enforces the public server's policy: one request/second for the whole app
+  (Redis slot), cached results, an identifying User-Agent (`GEOCODER_CONTACT`), and submit-to-search only (no search-as-you-type). Both are swappable by config
+  (`MAP_PROVIDER`, `GEOCODER_BASE_URL`); for production traffic use a self-hosted or paid Nominatim-compatible geocoder and consider self-hosting tiles.
+  Check each provider's current terms before launch. `GET /api/v1/map-config` tells the browser which style to load.
+- **Storage.** Boundaries are PostGIS `geography(POLYGON, 4326)` with GIST indexes, so areas and distances are in metres. Safe zones live in `arena_zone_stages`
+  (stage 1 is the arena itself; zones are numbered from 2).
+- **Validation (server-side, authoritative).** Single outline (no holes), 3–100 corners, valid non-self-intersecting shape, 2,000 m² to 2 km², at least 30 m across.
+  Safe zones (only if the shrinking zone is on, max 3) must each lie inside the previous one (1 m tolerance) and be smaller, start in increasing order before the hunt ends,
+  and have a 10–300 s warning. `POST /rooms/{id}/arena/validate` is a dry run used for live feedback; `PUT /rooms/{id}/arena` (host only, while WAITING) saves atomically.
+- **Position check.** `POST /rooms/{id}/arena/check-position` compares *your own* GPS reading with the arena and returns `INSIDE`, `OUTSIDE` or `UNCERTAIN`
+  (poor accuracy, or nearer the edge than the reading's own error). It never stores or echoes coordinates, and one reading never penalises anyone.
+  Live location sharing, hidden-player rules and radar come in Stage 5.
+- Saving an area clears the lobby's `arena_missing` blocker and notifies the lobby in real time.
+
 ## Authentication
 
 - Argon2id password hashes; access JWT (15 min) + rotating refresh token (30 days), all in `HttpOnly` cookies.
@@ -117,6 +137,8 @@ missing, `JWT_SECRET` is shorter than 32 characters, or, in staging/production, 
 - **`JWT_SECRET` / `POSTGRES_PASSWORD` error from compose**: set them in `.env`.
 - **403 `origin_not_allowed`**: the browser's origin must equal `FRONTEND_URL`.
 - **Everyone hits the rate limit at once**: the backend sees the proxy's IP. Set `TRUST_PROXY_HEADERS=true` and the right `TRUSTED_PROXY_HOPS`.
+- **Map is blank / "couldn't load"**: the browser can't reach the tile provider. Check `MAP_PROVIDER` / `MAP_STYLE_URL` and that nothing (e.g. a CSP or ad blocker) blocks it.
+- **Place search says unavailable**: the geocoder is unreachable or rate limiting you. In production set `GEOCODER_CONTACT` and consider your own geocoder.
 - **Lobby says "Reconnecting…" forever**: the browser can't reach the API's WebSocket. Check `NEXT_PUBLIC_WS_URL` (build-time) and that the cookie is sent to that host.
 - **Frontend can't reach the API in Docker**: rebuild after changing `BACKEND_INTERNAL_URL` (`docker compose build huntme-frontend`).
 

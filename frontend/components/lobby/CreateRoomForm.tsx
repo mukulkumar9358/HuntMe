@@ -75,7 +75,7 @@ function Form({ config }: { config: GameConfig }) {
     try {
       const created = await create.mutateAsync({ ...v, auto_balance_teams: team_mode === "auto" });
       inviteStore.set(created.room.id, created.invite_token);
-      router.push(`/lobby/${created.room.id}`);
+      router.push(`/create-room/arena?roomId=${created.room.id}`); // pick the playing area next
     } catch (e) {
       if (!(e instanceof ApiError)) return setFormError("Something went wrong. Try again.");
       const first = e.code === "validation_error" ? e.details?.[0] : undefined;
